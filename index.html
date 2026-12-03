@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#11111b">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<title>Lock In</title>
+<style>
+/* VOICE   calme, concentré : un instrument, pas un tableau de bord
+   IDEA    un cadran de chronométreur : 60 graduations, une par minute de l'heure en cours
+   PICTURE le cadran plein écran, chiffres géants au centre, l'aiguille des secondes en point
+   COLOUR  nuit profonde #11111b, chaque tâche a sa couleur (vert PN, bleu Dometrain, rose méditation)
+   TYPE    Geist, chiffres tabulaires ; LAYOUT une colonne : tâches, cadran, commandes */
+:root{--bg:#11111b;--panel:#1e1e2e;--line:#313244;--ink:#e6e9f5;--dim:#9aa0b8;--acc:#a6e3a1;--warn:#f9e2af}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(120% 70% at 50% 0%,color-mix(in oklab,var(--acc) 9%,var(--bg)) 0%,var(--bg) 60%);
+  color:var(--ink);font:16px/1.5 Geist,-apple-system,system-ui,sans-serif;display:flex;justify-content:center;
+  transition:background .6s ease}
+main{width:100%;max-width:440px;min-height:100%;display:flex;flex-direction:column;
+  padding:max(20px,env(safe-area-inset-top)) 20px max(24px,env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+h1{font-size:17px;font-weight:600;margin:0;letter-spacing:-.01em}
+.gear{width:44px;height:44px;border:0;border-radius:12px;background:transparent;color:var(--dim);cursor:pointer;display:grid;place-items:center}
+.gear:hover{background:var(--panel);color:var(--ink)}
+
+/* Sélecteur de tâche : segments */
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;background:var(--panel);border-radius:16px}
+.seg button{min-height:48px;border:0;border-radius:12px;background:transparent;color:var(--dim);font:inherit;font-size:15px;font-weight:500;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:8px;transition:background .2s ease,color .2s ease,transform .16s ease}
+.seg button i{width:8px;height:8px;border-radius:50%;background:var(--c);opacity:.55;flex:none}
+.seg button[aria-pressed=true]{background:var(--line);color:var(--ink)}
+.seg button[aria-pressed=true] i{opacity:1;box-shadow:0 0 10px var(--c)}
+.seg button:active{transform:scale(.96)}
+
+/* Cadran */
+.dial{position:relative;width:min(100%,340px);aspect-ratio:1;margin:clamp(20px,6vh,44px) auto clamp(16px,4vh,32px)}
+.dial svg{position:absolute;inset:0;width:100%;height:100%}
+.tick{stroke:var(--line);stroke-width:2.4;stroke-linecap:round;transition:stroke .4s ease}
+.tick.big{stroke-width:3.6}
+.tick.on{stroke:var(--acc)}
+#hand{transform-box:view-box;transform-origin:150px 150px;transition:transform .95s linear}
+.paused #hand{transition:none}
+.read{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.time{font-size:clamp(52px,17vw,76px);font-weight:600;letter-spacing:-.04em;font-variant-numeric:tabular-nums;line-height:1}
+.state{font-size:15px;color:var(--dim);display:flex;align-items:center;gap:8px}
+.state i{width:7px;height:7px;border-radius:50%;background:var(--dim)}
+.running .state i{background:var(--acc)}
+.paused .state i{background:var(--warn)}
+.paused .time{color:color-mix(in oklab,var(--ink) 70%,var(--warn))}
+
+/* Commandes */
+.ctl{display:flex;align-items:flex-end;justify-content:center;gap:28px;margin-top:auto;padding-top:8px}
+.play{width:84px;height:84px;border-radius:50%;border:0;background:var(--acc);color:#11111b;cursor:pointer;display:grid;place-items:center;
+  box-shadow:0 10px 30px -8px color-mix(in oklab,var(--acc) 60%,transparent);transition:transform .16s ease,background .3s ease}
+.play:active{transform:scale(.94)}
+.paused .play{background:var(--warn);box-shadow:0 10px 30px -8px color-mix(in oklab,var(--warn) 55%,transparent)}
+.sq{width:56px;height:56px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;display:grid;place-items:center;transition:transform .16s ease,opacity .2s}
+.sq:active{transform:scale(.94)}
+.sq:disabled{opacity:.3;cursor:default}
+.lbl{display:block;text-align:center;font-size:13px;color:var(--dim);margin-top:8px}
+.msg{min-height:22px;margin:22px 0 0;text-align:center;font-size:14px;color:var(--dim);text-wrap:balance}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+
+/* Réglages */
+dialog{width:min(92vw,420px);border:1px solid var(--line);border-radius:20px;background:var(--panel);color:var(--ink);padding:22px}
+dialog::backdrop{background:#0009}
+dialog h2{font-size:18px;margin:0 0 6px}
+dialog p{color:var(--dim);font-size:14px;margin:0 0 14px;text-wrap:pretty}
+label{display:block;font-size:14px;font-weight:500;margin-bottom:6px}
+input{width:100%;font:inherit;font-size:16px;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.row{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+.row button{min-height:44px;padding:0 18px;border-radius:12px;border:0;font:inherit;font-weight:600;cursor:pointer}
+.ok{background:var(--acc);color:#11111b}.no{background:var(--line);color:var(--ink)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main id="app">
+  <header>
+    <h1>Lock In</h1>
+    <button class="gear" id="gear" aria-label="Réglages">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+  </header>
+
+  <div class="seg" id="seg" role="group" aria-label="Tâche"></div>
+
+  <div class="dial">
+    <svg viewBox="0 0 300 300" aria-hidden="true">
+      <g id="ticks"></g>
+      <circle id="hand" cx="150" cy="18" r="5" fill="var(--acc)"/>
+    </svg>
+    <div class="read">
+      <div class="time" id="time">0:00</div>
+      <div class="state"><i></i><span id="state">Prêt</span></div>
+    </div>
+  </div>
+
+  <div class="ctl">
+    <div><button class="sq" id="stop" aria-label="Arrêter et envoyer">
+      <svg width="18" height="18" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/></svg>
+    </button><span class="lbl">Arrêter</span></div>
+    <div><button class="play" id="play" aria-label="Lancer"></button><span class="lbl" id="playLbl">Lancer</span></div>
+    <div style="width:56px"></div>
+  </div>
+  <p class="msg" id="msg" role="status" aria-live="polite"></p>
+</main>
+
+<dialog id="cfg">
+  <form method="dialog" id="cfgForm">
+    <h2>Lien Habits First</h2>
+    <p>Habits First → Réglages → Intégrations → Webhooks → copier le lien d'un webhook. Le nom de tâche à la fin est retiré tout seul. Le lien reste sur cet appareil.</p>
+    <label for="hook">Lien webhook</label>
+    <input id="hook" placeholder="https://habitsfirst.com/hook/hf_…" autocomplete="off" spellcheck="false" inputmode="url">
+    <div class="row"><button class="no" value="cancel">Annuler</button><button class="ok" value="ok" id="save">Enregistrer</button></div>
+  </form>
+</dialog>
+
+<script>
+{
+// Chaque tâche = un webhook Habits First du même nom
+const TASKS = [
+  {id:'pn',         label:'PN',        color:'#a6e3a1'},
+  {id:'dometrain',  label:'Dometrain', color:'#89b4fa'},
+  {id:'meditation', label:'Méditer',   color:'#f5c2e7'},
+];
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d }catch{ return d } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)) }catch{} },
+};
+// s = {task, status: idle|running|paused, accum (s), started (ms), reported (min)}
+let s = store.get('li.state', {task:'pn', status:'idle', accum:0, started:0, reported:0});
+let queue = store.get('li.queue', []);
+let wake = null;
+const save = () => { store.set('li.state', s); store.set('li.queue', queue) };
+const task = id => TASKS.find(t => t.id === id) || TASKS[0];
+const hook = () => (store.get('li.hook', '') || '').replace(/\/+$/, '');
+const elapsed = () => s.accum + (s.status === 'running' ? (Date.now() - s.started) / 1000 : 0);
+
+// --- Envoi : requête « simple » (text/plain, no-cors), acceptée par Habits First depuis n'importe quel site
+async function flush(){
+  if (!hook() || !queue.length || !navigator.onLine) return;
+  const rest = [];
+  for (const q of queue){
+    try{ await fetch(`${hook()}/${q.c}`, {method:'POST', mode:'no-cors', keepalive:true,
+      headers:{'Content-Type':'text/plain'}, body: JSON.stringify({add: q.n})}) }
+    catch{ rest.push(q) }
+  }
+  queue = rest; save();
+}
+function report(){
+  const done = Math.floor(elapsed() / 60), delta = done - s.reported;
+  if (delta <= 0) return;
+  s.reported = done; queue.push({c: s.task, n: delta}); save();
+  flush().then(() => say(queue.length ? `Hors ligne : ${delta} min envoyées dès le retour du réseau` : `+${delta} min envoyées à Habits First`));
+}
+
+// --- Actions
+function pick(id){
+  if (id === s.task) return;
+  if (s.status !== 'idle') stop();
+  s.task = id; save(); render();
+}
+function play(){
+  if (!hook()) return openCfg('Colle d’abord ton lien webhook');
+  if (s.status === 'running'){                       // pause
+    s.accum = elapsed(); s.status = 'paused'; report(); lock(false);
+  } else {                                           // lancer / reprendre
+    s.status = 'running'; s.started = Date.now(); lock(true); say('');
+  }
+  save(); render();
+}
+function stop(){
+  if (s.status === 'idle') return;
+  s.accum = elapsed(); report();
+  const m = Math.floor(s.accum / 60);
+  s = {task: s.task, status:'idle', accum:0, started:0, reported:0};
+  save(); lock(false); render();
+  if (!m) say('Moins d’une minute : rien à envoyer');
+}
+async function lock(on){                             // écran allumé pendant une session
+  try{
+    if (on && 'wakeLock' in navigator) wake = await navigator.wakeLock.request('screen');
+    else if (!on && wake){ await wake.release(); wake = null }
+  }catch{}
+}
+function say(t){ $('msg').textContent = t }
+function openCfg(msg){ $('hook').value = hook(); if (msg) say(msg); $('cfg').showModal() }
+
+// --- Affichage
+const fmt = sec => { sec = Math.floor(sec); const h = Math.floor(sec/3600), m = Math.floor(sec%3600/60), x = sec%60;
+  return h ? `${h}:${String(m).padStart(2,'0')}:${String(x).padStart(2,'0')}` : `${m}:${String(x).padStart(2,'0')}` };
+
+$('ticks').innerHTML = Array.from({length:60}, (_, i) => {
+  const a = i * 6 * Math.PI / 180, big = i % 5 === 0, r1 = big ? 118 : 124, r2 = 136;
+  const p = (r) => [150 + r * Math.sin(a), 150 - r * Math.cos(a)].map(v => v.toFixed(1));
+  const [x1, y1] = p(r1), [x2, y2] = p(r2);
+  return `<line class="tick${big ? ' big' : ''}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+}).join('');
+const ticks = [...document.querySelectorAll('.tick')];
+
+function draw(){
+  const e = elapsed(), mins = Math.floor(e / 60) % 60, full = e >= 3600 && mins === 0;
+  $('time').textContent = fmt(e);
+  ticks.forEach((t, i) => t.classList.toggle('on', full || i < mins));
+  $('hand').style.transform = `rotate(${Math.floor(e) * 6}deg)`;
+  document.title = s.status === 'running' ? `${fmt(e)} · ${task(s.task).label}` : 'Lock In';
+}
+function render(){
+  const t = task(s.task);
+  document.documentElement.style.setProperty('--acc', t.color);
+  $('seg').innerHTML = TASKS.map(x =>
+    `<button style="--c:${x.color}" data-id="${x.id}" aria-pressed="${x.id === s.task}"><i></i>${x.label}</button>`).join('');
+  $('app').className = s.status;
+  $('state').textContent = {idle:'Prêt', running:'En cours', paused:'En pause'}[s.status];
+  const running = s.status === 'running';
+  $('play').innerHTML = running
+    ? '<svg width="28" height="28" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.5" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1.5" fill="currentColor"/></svg>'
+    : '<svg width="30" height="30" viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.9l10-6.5a1 1 0 0 0 0-1.7l-10-6.5A1 1 0 0 0 8 5.5z" fill="currentColor"/></svg>';
+  const lbl = running ? 'Pause' : s.status === 'paused' ? 'Reprendre' : 'Lancer';
+  $('playLbl').textContent = lbl; $('play').setAttribute('aria-label', lbl);
+  $('stop').disabled = s.status === 'idle';
+  if (queue.length) say(`${queue.reduce((a, q) => a + q.n, 0)} min en attente de réseau`);
+  draw();
+}
+
+$('seg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) pick(b.dataset.id) });
+$('play').addEventListener('click', play);
+$('stop').addEventListener('click', stop);
+$('gear').addEventListener('click', () => openCfg());
+$('cfgForm').addEventListener('submit', e => {
+  if (e.submitter && e.submitter.value !== 'ok') return;
+  const v = $('hook').value.trim().replace(/\/+$/, '').replace(new RegExp(`/(${TASKS.map(t => t.id).join('|')}|test)$`), '');
+  if (v && !/^https:\/\/habitsfirst\.com\/hook\/hf_[a-z0-9]+$/i.test(v)){ e.preventDefault(); say('Lien non reconnu : il doit commencer par https://habitsfirst.com/hook/hf_'); return }
+  store.set('li.hook', v); say(v ? 'Lien enregistré sur cet appareil' : ''); flush();
+});
+window.addEventListener('online', flush);
+document.addEventListener('visibilitychange', () => { if (!document.hidden){ draw(); flush(); if (s.status === 'running') lock(true) } });
+
+render(); flush(); setInterval(draw, 1000);
+}
+</script>
+</body>
+</html>
