@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#11111b">
+<link rel="icon" type="image/png" href="icon-192.png">
+<title>Lock In · HTTP Shortcuts</title>
+<style>
+:root{--bg:#11111b;--panel:#1e1e2e;--line:#313244;--ink:#e6e9f5;--dim:#9aa0b8;--acc:#a6e3a1}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,system-ui,Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:24px 18px 60px}
+h1{font-size:26px;line-height:1.15;margin:0 0 8px;text-wrap:balance}
+h2{font-size:18px;margin:32px 0 10px}
+p,li{color:var(--dim);text-wrap:pretty}
+b,strong{color:var(--ink)}
+ol{padding-left:22px}li{margin:8px 0}
+code{background:var(--panel);padding:2px 6px;border-radius:6px;color:var(--ink);overflow-wrap:anywhere}
+.code{background:var(--panel);border:1px solid var(--line);border-radius:14px;margin:14px 0;overflow:hidden}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 8px 8px 14px;border-bottom:1px solid var(--line)}
+.bar button{min-height:44px;padding:0 18px;border:0;border-radius:10px;background:var(--acc);color:#11111b;font:inherit;font-weight:600;cursor:pointer}
+.bar button:active{transform:scale(.96)}
+pre{margin:0;padding:14px;overflow-x:auto;font:13px/1.5 ui-monospace,Menlo,monospace;color:var(--ink);max-height:220px}
+.note{border-left:3px solid var(--acc);padding:4px 12px;margin:16px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>Lock In sur Android, sans navigateur</h1>
+<p>Avec l'app <b>HTTP Shortcuts</b>, chaque tâche devient un bouton sur l'écran d'accueil : un appui lance le chrono, un second l'arrête et envoie les minutes à Habits First. Les secondes en trop sont gardées pour la prochaine fois. Sans réseau, les minutes sont renvoyées au prochain arrêt.</p>
+
+<h2>1. Installer l'app</h2>
+<ol><li>Play Store : <b>HTTP Shortcuts</b> (développeur Roland Meyer, icône d'éclair).</li></ol>
+
+<h2>2. Créer les 2 variables</h2>
+<ol>
+<li>Dans l'app : menu <b>⋮</b> → <b>Variables</b> (Global Variables) → <b>+</b> → <b>Static Variable</b> (valeur constante).</li>
+<li>Nom <code>hf_hook</code>, valeur : le lien d'un de tes webhooks Habits First (n'importe lequel, la fin est ignorée). Enregistrer.</li>
+<li>Encore <b>+</b> → <b>Static Variable</b> : nom <code>lockin_state</code>, valeur <code>{}</code>. Enregistrer.</li>
+</ol>
+
+<h2>3. Créer les 4 raccourcis</h2>
+<ol>
+<li>Écran principal → <b>+</b> → <b>Scripting Shortcut</b>.</li>
+<li>Nom : celui du bloc ci-dessous (par ex. <i>Lock In · PN</i>), choisis une icône.</li>
+<li>Section <b>Scripting</b> → colle le script copié avec le bouton <b>Copier</b>. Enregistrer.</li>
+<li>Recommence pour les 4 blocs.</li>
+</ol>
+<p class="note">Les 3 scripts de tâche ne diffèrent que par leurs 2 premières lignes (nom et channel <code>pn-2</code>, <code>dometrain-2</code>, <code>meditation-2</code>).</p>
+
+{{CODE}}
+
+<h2>4. Les mettre sur l'écran d'accueil</h2>
+<ol>
+<li>Appui long sur un raccourci → <b>Place on Home Screen</b> (ou widget HTTP Shortcuts).</li>
+<li>Teste avec ton blocage actif : appuie sur <i>PN</i>, attends un peu plus d'une minute, réappuie. Le message doit dire « +1 min PN · … min aujourd'hui ».</li>
+</ol>
+</main>
+<script>
+{
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button[data-i]'); if (!b) return;
+  const t = document.getElementById('c' + b.dataset.i).textContent;
+  try { await navigator.clipboard.writeText(t); b.textContent = 'Copié ✓'; }
+  catch { const r = document.createRange(); r.selectNodeContents(document.getElementById('c' + b.dataset.i)); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = 'Sélectionné : copie-le'; }
+  setTimeout(() => b.textContent = 'Copier', 2500);
+});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#11111b">
+<link rel="icon" type="image/png" href="icon-192.png">
+<title>Lock In · HTTP Shortcuts</title>
+<style>
+:root{--bg:#11111b;--panel:#1e1e2e;--line:#313244;--ink:#e6e9f5;--dim:#9aa0b8;--acc:#a6e3a1}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,system-ui,Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:24px 18px 60px}
+h1{font-size:26px;line-height:1.15;margin:0 0 8px;text-wrap:balance}
+h2{font-size:18px;margin:32px 0 10px}
+p,li{color:var(--dim);text-wrap:pretty}
+b,strong{color:var(--ink)}
+ol{padding-left:22px}li{margin:8px 0}
+code{background:var(--panel);padding:2px 6px;border-radius:6px;color:var(--ink);overflow-wrap:anywhere}
+.code{background:var(--panel);border:1px solid var(--line);border-radius:14px;margin:14px 0;overflow:hidden}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 8px 8px 14px;border-bottom:1px solid var(--line)}
+.bar button{min-height:44px;padding:0 18px;border:0;border-radius:10px;background:var(--acc);color:#11111b;font:inherit;font-weight:600;cursor:pointer}
+.bar button:active{transform:scale(.96)}
+pre{margin:0;padding:14px;overflow-x:auto;font:13px/1.5 ui-monospace,Menlo,monospace;color:var(--ink);max-height:220px}
+.note{border-left:3px solid var(--acc);padding:4px 12px;margin:16px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>Lock In sur Android, sans navigateur</h1>
+<p>Avec l'app <b>HTTP Shortcuts</b>, chaque tâche devient un bouton sur l'écran d'accueil : un appui lance le chrono, un second l'arrête et envoie les minutes à Habits First. Les secondes en trop sont gardées pour la prochaine fois. Sans réseau, les minutes sont renvoyées au prochain arrêt.</p>
+
+<h2>1. Installer l'app</h2>
+<ol><li>Play Store : <b>HTTP Shortcuts</b> (développeur Roland Meyer, icône d'éclair).</li></ol>
+
+<h2>2. Créer les 2 variables</h2>
+<ol>
+<li>Dans l'app : menu <b>⋮</b> → <b>Variables</b> (Global Variables) → <b>+</b> → <b>Static Variable</b> (valeur constante).</li>
+<li>Nom <code>hf_hook</code>, valeur : le lien d'un de tes webhooks Habits First (n'importe lequel, la fin est ignorée). Enregistrer.</li>
+<li>Encore <b>+</b> → <b>Static Variable</b> : nom <code>lockin_state</code>, valeur <code>{}</code>. Enregistrer.</li>
+</ol>
+
+<h2>3. Créer les 4 raccourcis</h2>
+<ol>
+<li>Écran principal → <b>+</b> → <b>Scripting Shortcut</b>.</li>
+<li>Nom : celui du bloc ci-dessous (par ex. <i>Lock In · PN</i>), choisis une icône.</li>
+<li>Section <b>Scripting</b> → colle le script copié avec le bouton <b>Copier</b>. Enregistrer.</li>
+<li>Recommence pour les 4 blocs.</li>
+</ol>
+<p class="note">Les 3 scripts de tâche ne diffèrent que par leurs 2 premières lignes (nom et channel <code>pn-2</code>, <code>dometrain-2</code>, <code>meditation-2</code>).</p>
+
+<section class="code"><div class="bar"><b>Lock In · PN</b><button data-i="0">Copier</button></div><pre id="c0">// Lock In · PN (HTTP Shortcuts, raccourci de type « Scripting »)
+// 1er appui : lance le chrono. 2e appui : l&#x27;arrête et envoie les minutes à Habits First.
+// Les secondes en trop sont gardées pour la prochaine fois.
+const TASK = &#x27;pn-2&#x27;;
+const LABEL = &#x27;PN&#x27;;
+
+function loadState() {
+  try { return JSON.parse(getVariable(&#x27;lockin_state&#x27;) || &#x27;{}&#x27;); } catch (e) { return {}; }
+}
+function hookBase() {
+  const m = String(getVariable(&#x27;hf_hook&#x27;)).trim().match(/^https:\/\/habitsfirst\.com\/hook\/hf_[a-z0-9]+/i);
+  return m ? m[0] : null;
+}
+// Renvoie le total du jour dans Habits First, ou null si l&#x27;envoi a échoué
+function send(minutes) {
+  const base = hookBase();
+  if (!base) return null;
+  const r = sendHttpRequest(base + &#x27;/&#x27; + TASK, {
+    method: &#x27;POST&#x27;,
+    headers: { &#x27;Content-Type&#x27;: &#x27;application/json&#x27; },
+    body: JSON.stringify({ add: minutes }),
+  });
+  if (r.status !== &#x27;success&#x27;) return null;
+  try { return JSON.parse(r.response.body).value; } catch (e) { return &#x27;?&#x27;; }
+}
+
+const now = Date.now();
+const st = loadState();
+const t = st[TASK] || { start: 0, carry: 0, queue: 0 };
+let msg;
+
+if (!hookBase()) {
+  msg = &#x27;Lien Habits First manquant : remplis la variable hf_hook&#x27;;
+} else if (!t.start) {
+  t.start = now;
+  msg = LABEL + &#x27; lancé&#x27;;
+  vibrate(&#x27;click&#x27;);
+} else {
+  const secs = (now - t.start) / 1000 + (t.carry || 0);
+  const m = Math.floor(secs / 60);
+  t.carry = secs - m * 60;
+  t.start = 0;
+  const toSend = m + (t.queue || 0);
+  if (toSend &lt;= 0) {
+    msg = LABEL + &#x27; arrêté : moins d’une minute (gardée pour la prochaine fois)&#x27;;
+  } else {
+    const total = send(toSend);
+    if (total === null) {
+      t.queue = toSend;
+      msg = &#x27;Envoi raté : &#x27; + toSend + &#x27; min &#x27; + LABEL + &#x27; gardées, renvoyées au prochain arrêt&#x27;;
+    } else {
+      t.queue = 0;
+      msg = &#x27;+&#x27; + toSend + &#x27; min &#x27; + LABEL + &#x27; · &#x27; + total + &#x27; min aujourd’hui&#x27;;
+    }
+  }
+  vibrate(&#x27;3 pulses&#x27;);
+}
+
+st[TASK] = t;
+setVariable(&#x27;lockin_state&#x27;, JSON.stringify(st));
+showToast(msg);
+</pre></section><section class="code"><div class="bar"><b>Lock In · Dometrain</b><button data-i="1">Copier</button></div><pre id="c1">// Lock In · Dometrain (HTTP Shortcuts, raccourci de type « Scripting »)
+// 1er appui : lance le chrono. 2e appui : l&#x27;arrête et envoie les minutes à Habits First.
+// Les secondes en trop sont gardées pour la prochaine fois.
+const TASK = &#x27;dometrain-2&#x27;;
+const LABEL = &#x27;Dometrain&#x27;;
+
+function loadState() {
+  try { return JSON.parse(getVariable(&#x27;lockin_state&#x27;) || &#x27;{}&#x27;); } catch (e) { return {}; }
+}
+function hookBase() {
+  const m = String(getVariable(&#x27;hf_hook&#x27;)).trim().match(/^https:\/\/habitsfirst\.com\/hook\/hf_[a-z0-9]+/i);
+  return m ? m[0] : null;
+}
+// Renvoie le total du jour dans Habits First, ou null si l&#x27;envoi a échoué
+function send(minutes) {
+  const base = hookBase();
+  if (!base) return null;
+  const r = sendHttpRequest(base + &#x27;/&#x27; + TASK, {
+    method: &#x27;POST&#x27;,
+    headers: { &#x27;Content-Type&#x27;: &#x27;application/json&#x27; },
+    body: JSON.stringify({ add: minutes }),
+  });
+  if (r.status !== &#x27;success&#x27;) return null;
+  try { return JSON.parse(r.response.body).value; } catch (e) { return &#x27;?&#x27;; }
+}
+
+const now = Date.now();
+const st = loadState();
+const t = st[TASK] || { start: 0, carry: 0, queue: 0 };
+let msg;
+
+if (!hookBase()) {
+  msg = &#x27;Lien Habits First manquant : remplis la variable hf_hook&#x27;;
+} else if (!t.start) {
+  t.start = now;
+  msg = LABEL + &#x27; lancé&#x27;;
+  vibrate(&#x27;click&#x27;);
+} else {
+  const secs = (now - t.start) / 1000 + (t.carry || 0);
+  const m = Math.floor(secs / 60);
+  t.carry = secs - m * 60;
+  t.start = 0;
+  const toSend = m + (t.queue || 0);
+  if (toSend &lt;= 0) {
+    msg = LABEL + &#x27; arrêté : moins d’une minute (gardée pour la prochaine fois)&#x27;;
+  } else {
+    const total = send(toSend);
+    if (total === null) {
+      t.queue = toSend;
+      msg = &#x27;Envoi raté : &#x27; + toSend + &#x27; min &#x27; + LABEL + &#x27; gardées, renvoyées au prochain arrêt&#x27;;
+    } else {
+      t.queue = 0;
+      msg = &#x27;+&#x27; + toSend + &#x27; min &#x27; + LABEL + &#x27; · &#x27; + total + &#x27; min aujourd’hui&#x27;;
+    }
+  }
+  vibrate(&#x27;3 pulses&#x27;);
+}
+
+st[TASK] = t;
+setVariable(&#x27;lockin_state&#x27;, JSON.stringify(st));
+showToast(msg);
+</pre></section><section class="code"><div class="bar"><b>Lock In · Méditer</b><button data-i="2">Copier</button></div><pre id="c2">// Lock In · Méditer (HTTP Shortcuts, raccourci de type « Scripting »)
+// 1er appui : lance le chrono. 2e appui : l&#x27;arrête et envoie les minutes à Habits First.
+// Les secondes en trop sont gardées pour la prochaine fois.
+const TASK = &#x27;meditation-2&#x27;;
+const LABEL = &#x27;Méditer&#x27;;
+
+function loadState() {
+  try { return JSON.parse(getVariable(&#x27;lockin_state&#x27;) || &#x27;{}&#x27;); } catch (e) { return {}; }
+}
+function hookBase() {
+  const m = String(getVariable(&#x27;hf_hook&#x27;)).trim().match(/^https:\/\/habitsfirst\.com\/hook\/hf_[a-z0-9]+/i);
+  return m ? m[0] : null;
+}
+// Renvoie le total du jour dans Habits First, ou null si l&#x27;envoi a échoué
+function send(minutes) {
+  const base = hookBase();
+  if (!base) return null;
+  const r = sendHttpRequest(base + &#x27;/&#x27; + TASK, {
+    method: &#x27;POST&#x27;,
+    headers: { &#x27;Content-Type&#x27;: &#x27;application/json&#x27; },
+    body: JSON.stringify({ add: minutes }),
+  });
+  if (r.status !== &#x27;success&#x27;) return null;
+  try { return JSON.parse(r.response.body).value; } catch (e) { return &#x27;?&#x27;; }
+}
+
+const now = Date.now();
+const st = loadState();
+const t = st[TASK] || { start: 0, carry: 0, queue: 0 };
+let msg;
+
+if (!hookBase()) {
+  msg = &#x27;Lien Habits First manquant : remplis la variable hf_hook&#x27;;
+} else if (!t.start) {
+  t.start = now;
+  msg = LABEL + &#x27; lancé&#x27;;
+  vibrate(&#x27;click&#x27;);
+} else {
+  const secs = (now - t.start) / 1000 + (t.carry || 0);
+  const m = Math.floor(secs / 60);
+  t.carry = secs - m * 60;
+  t.start = 0;
+  const toSend = m + (t.queue || 0);
+  if (toSend &lt;= 0) {
+    msg = LABEL + &#x27; arrêté : moins d’une minute (gardée pour la prochaine fois)&#x27;;
+  } else {
+    const total = send(toSend);
+    if (total === null) {
+      t.queue = toSend;
+      msg = &#x27;Envoi raté : &#x27; + toSend + &#x27; min &#x27; + LABEL + &#x27; gardées, renvoyées au prochain arrêt&#x27;;
+    } else {
+      t.queue = 0;
+      msg = &#x27;+&#x27; + toSend + &#x27; min &#x27; + LABEL + &#x27; · &#x27; + total + &#x27; min aujourd’hui&#x27;;
+    }
+  }
+  vibrate(&#x27;3 pulses&#x27;);
+}
+
+st[TASK] = t;
+setVariable(&#x27;lockin_state&#x27;, JSON.stringify(st));
+showToast(msg);
+</pre></section><section class="code"><div class="bar"><b>Lock In · État</b><button data-i="3">Copier</button></div><pre id="c3">// Lock In · État (HTTP Shortcuts, raccourci de type « Scripting »)
+// Montre les chronos en cours, sans rien changer.
+const NAMES = { &#x27;pn-2&#x27;: &#x27;PN&#x27;, &#x27;dometrain-2&#x27;: &#x27;Dometrain&#x27;, &#x27;meditation-2&#x27;: &#x27;Méditer&#x27; };
+let st = {};
+try { st = JSON.parse(getVariable(&#x27;lockin_state&#x27;) || &#x27;{}&#x27;); } catch (e) { st = {}; }
+
+const now = Date.now();
+const lines = Object.keys(NAMES).map(function (k) {
+  const t = st[k] || {};
+  if (t.start) {
+    const min = Math.floor(((now - t.start) / 1000 + (t.carry || 0)) / 60);
+    return &#x27;&lt;b&gt;&#x27; + NAMES[k] + &#x27;&lt;/b&gt; : en cours, &#x27; + min + &#x27; min&#x27;;
+  }
+  return NAMES[k] + &#x27; : arrêté&#x27; + (t.queue ? &#x27; (&#x27; + t.queue + &#x27; min à renvoyer)&#x27; : &#x27;&#x27;);
+});
+showDialog(lines.join(&#x27;&lt;br&gt;&#x27;), &#x27;Lock In&#x27;);
+</pre></section>
+
+<h2>4. Les mettre sur l'écran d'accueil</h2>
+<ol>
+<li>Appui long sur un raccourci → <b>Place on Home Screen</b> (ou widget HTTP Shortcuts).</li>
+<li>Teste avec ton blocage actif : appuie sur <i>PN</i>, attends un peu plus d'une minute, réappuie. Le message doit dire « +1 min PN · … min aujourd'hui ».</li>
+</ol>
+</main>
+<script>
+{
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button[data-i]'); if (!b) return;
+  const t = document.getElementById('c' + b.dataset.i).textContent;
+  try { await navigator.clipboard.writeText(t); b.textContent = 'Copié ✓'; }
+  catch { const r = document.createRange(); r.selectNodeContents(document.getElementById('c' + b.dataset.i)); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = 'Sélectionné : copie-le'; }
+  setTimeout(() => b.textContent = 'Copier', 2500);
+});
+}
+</script>
+</body>
+</html>
