@@ -117,6 +117,7 @@ input{width:100%;font:inherit;font-size:16px;padding:12px;border-radius:12px;bor
     <p>Habits First → Réglages → Intégrations → Webhooks → copier le lien d'un webhook. Le nom de tâche à la fin est retiré tout seul. Le lien reste sur cet appareil.</p>
     <label for="hook">Lien webhook</label>
     <input id="hook" placeholder="https://habitsfirst.com/hook/hf_…" autocomplete="off" spellcheck="false" inputmode="url">
+    <p id="err" role="alert" style="color:#f38ba8;margin:8px 0 0;min-height:0"></p>
     <div class="row"><button class="no" value="cancel">Annuler</button><button class="ok" value="ok" id="save">Enregistrer</button></div>
   </form>
 </dialog>
@@ -125,9 +126,10 @@ input{width:100%;font:inherit;font-size:16px;padding:12px;border-radius:12px;bor
 {
 // Chaque tâche = un webhook Habits First du même nom
 const TASKS = [
-  {id:'pn',         label:'PN',        color:'#a6e3a1'},
-  {id:'dometrain',  label:'Dometrain', color:'#89b4fa'},
-  {id:'meditation', label:'Méditer',   color:'#f5c2e7'},
+  // ch = nom du channel du webhook dans Habits First (fin du lien du webhook)
+  {id:'pn',         ch:'pn-2',         label:'PN',        color:'#a6e3a1'},
+  {id:'dometrain',  ch:'dometrain-2',  label:'Dometrain', color:'#89b4fa'},
+  {id:'meditation', ch:'meditation-2', label:'Méditer',   color:'#f5c2e7'},
 ];
 const $ = id => document.getElementById(id);
 const store = {
@@ -157,7 +159,7 @@ async function flush(){
 function report(){
   const done = Math.floor(elapsed() / 60), delta = done - s.reported;
   if (delta <= 0) return;
-  s.reported = done; queue.push({c: s.task, n: delta}); save();
+  s.reported = done; queue.push({c: task(s.task).ch, n: delta}); save();
   flush().then(() => say(queue.length ? `Hors ligne : ${delta} min envoyées dès le retour du réseau` : `+${delta} min envoyées à Habits First`));
 }
 
@@ -236,8 +238,11 @@ $('stop').addEventListener('click', stop);
 $('gear').addEventListener('click', () => openCfg());
 $('cfgForm').addEventListener('submit', e => {
   if (e.submitter && e.submitter.value !== 'ok') return;
-  const v = $('hook').value.trim().replace(/\/+$/, '').replace(new RegExp(`/(${TASKS.map(t => t.id).join('|')}|test)$`), '');
-  if (v && !/^https:\/\/habitsfirst\.com\/hook\/hf_[a-z0-9]+$/i.test(v)){ e.preventDefault(); say('Lien non reconnu : il doit commencer par https://habitsfirst.com/hook/hf_'); return }
+  // Garde https://habitsfirst.com/hook/hf_xxx, quel que soit le nom de webhook collé après
+  const m = $('hook').value.trim().match(/^(https:\/\/habitsfirst\.com\/hook\/hf_[a-z0-9]+)/i);
+  const v = m ? m[1] : '';
+  if ($('hook').value.trim() && !v){ e.preventDefault(); $('err').textContent = 'Lien non reconnu : il doit commencer par https://habitsfirst.com/hook/hf_'; return }
+  $('err').textContent = '';
   store.set('li.hook', v); say(v ? 'Lien enregistré sur cet appareil' : ''); flush();
 });
 window.addEventListener('online', flush);
